@@ -6,18 +6,38 @@ SQLite or PostgreSQL holds document metadata and interview bookings.
 
 ## Run
 
-```bash
-cp .env.example .env          # add OPENAI_API_KEY
-docker compose up --build     # docs at http://localhost:8000/docs
-```
-
-Without Docker for the API (SQLite; needs Redis and Qdrant running):
+Tested setup: Groq for chat, Ollama for embeddings, API run with `uv`,
+SQLite for metadata. Needs Docker, [uv](https://docs.astral.sh/uv/) and
+[Ollama](https://ollama.com).
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+ollama pull nomic-embed-text
+cp .env.example .env    # then edit as below
+docker compose up -d qdrant
+docker run -d --name rag-redis -p 127.0.0.1:6379:6379 redis:8-alpine
 ```
+
+```dotenv
+OPENAI_API_KEY=gsk_your_groq_key
+OPENAI_BASE_URL=https://api.groq.com/openai/v1
+CHAT_MODEL=openai/gpt-oss-20b
+REASONING_EFFORT=low
+EMBEDDING_BASE_URL=http://localhost:11434/v1
+EMBEDDING_API_KEY=ollama
+EMBEDDING_MODEL=nomic-embed-text
+```
+
+```bash
+uv venv --python 3.13 && source .venv/bin/activate
+uv pip install -r requirements-dev.txt
+uvicorn app.main:app --reload    # docs at http://localhost:8000/docs
+```
+
+**OpenAI instead:** keep the `.env.example` defaults and set `OPENAI_API_KEY`.
+
+**Full Docker Compose** (`docker compose up --build`, adds PostgreSQL) has not
+been verified, and the `localhost` Ollama address above does not work from
+inside the API container.
 
 ## API
 
@@ -65,7 +85,8 @@ rejected, the email must have been typed by the user in the retained history,
 and repeat calls do not create duplicate rows.
 
 **Providers:** `LLM` and `Embedder` are protocols in `services/llm.py`. Set
-`OPENAI_BASE_URL` for any compatible API. If you change embedding model, use a
+`OPENAI_BASE_URL` for any compatible API, and `EMBEDDING_BASE_URL` /
+`EMBEDDING_API_KEY` if embeddings come from a different provider. If you change embedding model, use a
 new `QDRANT_COLLECTION`.
 
 ## Checks
